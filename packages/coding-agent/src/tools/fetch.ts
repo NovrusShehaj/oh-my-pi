@@ -9,7 +9,7 @@ import { getEnvApiKey, type ImageContent, type TextContent } from "@oh-my-pi/pi-
 import { resolveApiKeyOnce } from "@oh-my-pi/pi-ai/auth-retry";
 import { resolveXaiBaseUrl, XAI_DEFAULT_BASE_URL } from "@oh-my-pi/pi-ai/providers/xai-base-url";
 import { notebookToEditableText, type ReaderRemoteBackend } from "@oh-my-pi/pi-natives";
-import { $env, errorMessage, formatBytes, openSqliteReader, USER_AGENT } from "@oh-my-pi/pi-utils";
+import { errorMessage, formatBytes, openSqliteReader, USER_AGENT } from "@oh-my-pi/pi-utils";
 import {
 	type ArchiveFormat,
 	formatArchiveEntryLines,
@@ -25,6 +25,7 @@ import { URL_SEARCH_DIR } from "../session/artifacts-dir-entries";
 import { DEFAULT_MAX_BYTES, truncateHead, truncateHeadBytes } from "./streaming-output";
 import { webpExclusionForModel } from "../utils/image-input";
 import { formatDimensionNote, resizeImage } from "../utils/image-resize";
+import { resolveGithubApiToken } from "../utils/github";
 import { resolveGitlabApiToken } from "../utils/gitlab";
 import { redactUrlForLog } from "../utils/redact-url";
 import { isAudioPath } from "../utils/audio-preview";
@@ -280,6 +281,16 @@ async function remoteReaderOptions(settings: Settings) {
 	return { remote, preferRemote: provider !== "auto" && provider !== "local" };
 }
 
+/** Matches the hosts the native reader's GitHub handlers serve (`crates/web/src/sites/github.rs`, `github_gist.rs`). */
+function isGithubSiteUrl(url: string): boolean {
+	try {
+		const hostname = new URL(url).hostname;
+		return hostname === "github.com" || hostname === "gist.github.com";
+	} catch {
+		return false;
+	}
+}
+
 /** Matches the hosts the native reader's GitLab handler serves (`crates/web/src/sites/gitlab.rs`). */
 function isGitlabComUrl(url: string): boolean {
 	try {
@@ -290,14 +301,16 @@ function isGitlabComUrl(url: string): boolean {
 }
 
 /**
- * Settings and credentials the native reader's site handlers read: the GitHub token, the GitLab token for
- * gitlab.com URLs, the `providers.fetch` preference (YouTube prefers Parallel under `auto`/`parallel`), and for X URLs
- * the resolved Grok request target.
+ * Settings and credentials the native reader's site handlers read: the GitHub token for github.com and gist.github.com
+ * URLs, the GitLab token for gitlab.com URLs, the `providers.fetch` preference (YouTube prefers Parallel under
+ * `auto`/`parallel`), and for X URLs the resolved Grok request target.
  */
 async function siteReaderOptions(url: string, { session, signal, timeout }: RenderContext) {
 	const siteCredentials: { site: string; token: string }[] = [];
-	const githubToken = $env.GITHUB_TOKEN || $env.GH_TOKEN;
-	if (githubToken) siteCredentials.push({ site: "github", token: githubToken });
+	if (isGithubSiteUrl(url)) {
+		const githubToken = await resolveGithubApiToken("github.com", { signal, timeoutMs: timeout * 1000 });
+		if (githubToken) siteCredentials.push({ site: "github", token: githubToken });
+	}
 	// The GitLab handler calls gitlab.com's API; without a token every read spends the per-IP unauthenticated budget
 	// (HTTP 429 `unauthenticated_traffic_per_ip`) and private projects read as missing.
 	if (isGitlabComUrl(url)) {

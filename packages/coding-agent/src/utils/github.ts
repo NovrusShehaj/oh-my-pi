@@ -1,6 +1,9 @@
-import { $which, isRecord } from "@oh-my-pi/pi-utils";
-import { ToolError } from "../tools/tool-errors";
+import { $env, $which, isRecord, logger, toError, untilAborted } from "@oh-my-pi/pi-utils";
+import { ToolAbortError, ToolError, throwIfAborted } from "../tools/tool-errors";
 import { FORGE_NON_INTERACTIVE_ENV, type ForgeCliResult, type ForgeCliSpec, runForgeCli } from "./forge-cli";
+
+/** Env vars checked in order when resolving a GitHub API token for URL reads. */
+export const GITHUB_TOKEN_ENV_VARS = ["GITHUB_TOKEN", "GH_TOKEN"] as const;
 
 /** Options shaping `gh` failure messages and output handling. */
 export interface GhCommandOptions {
@@ -128,3 +131,61 @@ export const github = {
 		return result.stdout;
 	},
 };
+
+/** Deadline for each `gh auth token` lookup. */
+const GH_AUTH_TOKEN_TIMEOUT_MS = 10 * 1000;
+
+/** In-flight gh token lookups by host: concurrent reads share one lookup. */
+const ghTokenLookups = new Map<string, Promise<string | undefined>>();
+
+/** `gh`'s active login token for `host`. Never rejects: any failure means no token. */
+async function lookupGhToken(host: string): Promise<string | undefined> {
+	try {
+		const result = await github.run(
+			process.cwd(),
+			["auth", "token", "--hostname", host],
+			AbortSignal.timeout(GH_AUTH_TOKEN_TIMEOUT_MS),
+			{ readOnly: true },
+		);
+		if (result.exitCode !== 0) return undefined;
+		return result.stdout.trim() || undefined;
+	} catch (error) {
+		logger.debug("gh token lookup failed", { host, error: toError(error).message });
+		return undefined;
+	}
+}
+
+/**
+ * A token for calling `host`'s GitHub API directly: a GitHub token env var
+ * ({@link GITHUB_TOKEN_ENV_VARS}), else `gh`'s own login for `host` (see
+ * {@link lookupGhToken}). `undefined` when there is no login, the lookup fails
+ * or takes longer than `timeoutMs`; callers then go out unauthenticated.
+ * `signal` cancels only this caller's wait, never a lookup in progress; a
+ * cancelled wait throws {@link ToolAbortError}.
+ */
+export async function resolveGithubApiToken(
+	host: string,
+	options: { signal?: AbortSignal; timeoutMs: number },
+): Promise<string | undefined> {
+	for (const name of GITHUB_TOKEN_ENV_VARS) {
+		const value = $env[name]?.trim();
+		if (value) return value;
+	}
+	const { signal } = options;
+	throwIfAborted(signal);
+	if (!github.available()) return undefined;
+	let lookup = ghTokenLookups.get(host);
+	if (!lookup) {
+		lookup = lookupGhToken(host);
+		ghTokenLookups.set(host, lookup);
+		void lookup.then(() => ghTokenLookups.delete(host));
+	}
+	const budget = AbortSignal.timeout(options.timeoutMs);
+	try {
+		return await untilAborted(signal ? AbortSignal.any([signal, budget]) : budget, lookup);
+	} catch (error) {
+		if (signal?.aborted) throw new ToolAbortError();
+		if (budget.aborted) return undefined;
+		throw error;
+	}
+}
