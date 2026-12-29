@@ -6,6 +6,7 @@ import { cfgRetryFallbackChains } from "@oh-my-pi/pi-coding-agent/session/settin
 import type { ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { fetchReadUrl } from "@oh-my-pi/pi-coding-agent/tools/fetch";
 import { ToolAbortError } from "@oh-my-pi/pi-coding-agent/tools/tool-errors";
+import { GITHUB_TOKEN_ENV_VARS, github, resolveGithubApiToken } from "@oh-my-pi/pi-coding-agent/utils/github";
 import { GITLAB_HOST_ENV_VARS, gitlab, resolveGitlabApiToken } from "@oh-my-pi/pi-coding-agent/utils/gitlab";
 import * as reader from "@oh-my-pi/pi-coding-agent/web/read";
 import * as scraperUtils from "@oh-my-pi/pi-coding-agent/web/scrapers/utils";
@@ -394,6 +395,140 @@ describe("URL site handlers use their session settings", () => {
 				expect(options?.siteCredentials ?? []).not.toContainEqual(expect.objectContaining({ site: "gitlab" }));
 			}
 			expect(calls.filter(call => call.args.includes("token"))).toHaveLength(1);
+		});
+	});
+
+	describe("github.com URLs", () => {
+		const ISSUE = "https://github.com/o/r/issues/7";
+		const GIST = "https://gist.github.com/o/0123abcd";
+		const savedEnv = Object.fromEntries(GITHUB_TOKEN_ENV_VARS.map(name => [name, process.env[name]]));
+		beforeEach(() => {
+			for (const name of GITHUB_TOKEN_ENV_VARS) delete process.env[name];
+		});
+		afterEach(() => {
+			for (const name of GITHUB_TOKEN_ENV_VARS) {
+				if (savedEnv[name] === undefined) delete process.env[name];
+				else process.env[name] = savedEnv[name];
+			}
+		});
+		function stubGithub(options: { token?: string; exitCode?: number; pending?: Promise<void> } = {}) {
+			const calls: { args: string[]; signal: AbortSignal | undefined }[] = [];
+			vi.spyOn(github, "available").mockReturnValue(true);
+			vi.spyOn(github, "run").mockImplementation(async (_cwd, args, signal) => {
+				calls.push({ args, signal });
+				await options.pending;
+				return {
+					exitCode: options.exitCode ?? 0,
+					stdout: options.token === undefined ? "" : `${options.token}\n`,
+					stderr: "",
+				};
+			});
+			return calls;
+		}
+		const githubCredential = (readUrlSpy: ReturnType<typeof stubReader>) =>
+			readUrlSpy.mock.calls[0]?.[1]?.siteCredentials?.find(credential => credential.site === "github");
+
+		it("sends gh's login token to the GitHub handler", async () => {
+			const readUrlSpy = stubReader();
+			const calls = stubGithub({ token: "gh-token" });
+
+			await fetchReadUrl(session(), { path: ISSUE });
+
+			expect(githubCredential(readUrlSpy)).toEqual({ site: "github", token: "gh-token" });
+			expect(calls.map(call => call.args)).toEqual([["auth", "token", "--hostname", "github.com"]]);
+		});
+
+		it("sends gh's login token to the gist handler too", async () => {
+			const readUrlSpy = stubReader();
+			stubGithub({ token: "gh-token" });
+
+			await fetchReadUrl(session(), { path: GIST });
+
+			expect(githubCredential(readUrlSpy)).toEqual({ site: "github", token: "gh-token" });
+		});
+
+		it("prefers GITHUB_TOKEN then GH_TOKEN and never runs gh for them", async () => {
+			const readUrlSpy = stubReader();
+			const calls = stubGithub({ token: "gh-token" });
+
+			process.env.GITHUB_TOKEN = "env-token";
+			process.env.GH_TOKEN = "gh-env-token";
+			await fetchReadUrl(session(), { path: ISSUE });
+			expect(githubCredential(readUrlSpy)?.token).toBe("env-token");
+
+			delete process.env.GITHUB_TOKEN;
+			readUrlSpy.mockClear();
+			await fetchReadUrl(session(), { path: ISSUE });
+			expect(githubCredential(readUrlSpy)?.token).toBe("gh-env-token");
+
+			expect(calls).toEqual([]);
+		});
+
+		it("reads without credentials when gh is not logged in, instead of failing the read", async () => {
+			const readUrlSpy = stubReader();
+			stubGithub({ exitCode: 1 });
+
+			const result = await fetchReadUrl(session(), { path: ISSUE });
+
+			expect(result.content).toBe("Example page");
+			expect(readUrlSpy).toHaveBeenCalledTimes(1);
+			expect(githubCredential(readUrlSpy)).toBeUndefined();
+		});
+
+		it("skips gh when it is not installed", async () => {
+			const readUrlSpy = stubReader();
+			const calls = stubGithub({ token: "gh-token" });
+			vi.spyOn(github, "available").mockReturnValue(false);
+
+			await fetchReadUrl(session(), { path: ISSUE });
+
+			expect(calls).toEqual([]);
+			expect(githubCredential(readUrlSpy)).toBeUndefined();
+		});
+
+		it("stops waiting for gh after the read budget and goes out unauthenticated", async () => {
+			const release = Promise.withResolvers<void>();
+			stubGithub({ token: "late", pending: release.promise });
+
+			try {
+				expect(await resolveGithubApiToken("github.com", { timeoutMs: 20 })).toBeUndefined();
+			} finally {
+				release.resolve();
+				await Bun.sleep(0);
+			}
+		});
+
+		it("lets an in-progress gh lookup finish when the caller cancels, and shares it with the next read", async () => {
+			const release = Promise.withResolvers<void>();
+			const calls = stubGithub({ token: "gh-token", pending: release.promise });
+			const controller = new AbortController();
+
+			const cancelled = resolveGithubApiToken("github.com", {
+				signal: controller.signal,
+				timeoutMs: 5_000,
+			});
+			await Bun.sleep(10);
+			controller.abort();
+			await expect(cancelled).rejects.toBeInstanceOf(ToolAbortError);
+
+			const next = resolveGithubApiToken("github.com", { timeoutMs: 5_000 });
+			release.resolve();
+			expect(await next).toBe("gh-token");
+			expect(calls).toHaveLength(1);
+			await Bun.sleep(0);
+		});
+
+		it("does not run gh for other hosts or raw reads", async () => {
+			const readUrlSpy = stubReader();
+			const calls = stubGithub({ token: "gh-token" });
+
+			await fetchReadUrl(session(), { path: "https://example.com/page" });
+			await fetchReadUrl(session(), { path: ISSUE, raw: true });
+
+			expect(calls).toEqual([]);
+			for (const [, options] of readUrlSpy.mock.calls) {
+				expect(options?.siteCredentials ?? []).not.toContainEqual(expect.objectContaining({ site: "github" }));
+			}
 		});
 	});
 
