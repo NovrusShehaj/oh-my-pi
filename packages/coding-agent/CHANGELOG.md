@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Magic edits and automatic syntax repair now use the `smol` role's fallback order — configured `smol`, configured `default`, then the built-in `smol` list — so they work without an explicit `smol` assignment.
+
 ## [19.9.0] - 2026-12-29
 
 ### Breaking Changes

@@ -462,11 +462,12 @@ describe("edit tool in magic mode", () => {
 			roles?: Record<string, string>;
 			models?: Model<Api>[];
 			sessionManager?: SessionManager;
+			omitSmol?: boolean;
 		} = {},
 	) {
 		const settings = Settings.isolated({ "edit.mode": "magic", ...options.settings });
-		const roles: Record<string, string> = { smol: "llama.cpp/apply-model", ...options.roles };
-		for (const role in roles) settings.setModelRole(role, roles[role]);
+		if (!options.omitSmol) settings.setModelRole("smol", "llama.cpp/apply-model");
+		for (const role in options.roles) settings.setModelRole(role, options.roles[role]);
 		const session = makeSession(cwd, settings, {
 			sessionManager: options.sessionManager,
 			modelRegistry: {
@@ -538,6 +539,43 @@ describe("edit tool in magic mode", () => {
 		);
 		expect(String(error)).toContain("changed");
 		expect(await Bun.file(file).text()).toBe(changed);
+	});
+
+	it("uses the configured default role when smol is unset", async () => {
+		const cwd = await dirWith({ "sample.ts": SOURCE });
+		const used: string[] = [];
+		const respond = once(replace("return sum;", "return sum + 1;"));
+		const { tool } = magicTool(
+			cwd,
+			(messages, model) => {
+				used.push(model.id);
+				return respond(messages);
+			},
+			{
+				omitSmol: true,
+				roles: { default: "llama.cpp/apply-model" },
+				models: [APPLY_MODEL],
+			},
+		);
+		await tool.execute("call", { input: "# sample.ts\n- Make total return sum + 1." });
+		expect(used).toEqual(["apply-model", "apply-model"]);
+	});
+
+	it("uses the built-in smol model list when smol and default are unset", async () => {
+		const cwd = await dirWith({ "sample.ts": SOURCE });
+		const used: string[] = [];
+		const respond = once(replace("return sum;", "return sum + 1;"));
+		const builtin = { ...APPLY_MODEL, id: "claude-haiku-5-5", provider: "anthropic" } as Model<Api>;
+		const { tool } = magicTool(
+			cwd,
+			(messages, model) => {
+				used.push(model.id);
+				return respond(messages);
+			},
+			{ omitSmol: true, models: [builtin] },
+		);
+		await tool.execute("call", { input: "# sample.ts\n- Make total return sum + 1." });
+		expect(used).toEqual(["claude-haiku-5-5", "claude-haiku-5-5"]);
 	});
 
 	it("lets edit.magic.model name a role, which then replaces the smol role as the apply model", async () => {
