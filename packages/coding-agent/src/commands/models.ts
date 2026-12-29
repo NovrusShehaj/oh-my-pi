@@ -1,5 +1,5 @@
 /**
- * List, search, and refresh available models.
+ * List, search, and refresh available models, and show model role assignments.
  */
 
 import { MODEL_KINDS, type ModelKind } from "@oh-my-pi/pi-catalog/types";
@@ -14,7 +14,7 @@ export default class Models extends Command {
 	static description = commandHelp.description;
 	static args = {
 		action: Args.string({
-			description: "ls (default) | find | refresh | <provider>",
+			description: "ls (default) | find | refresh | roles | <provider>",
 			required: false,
 		}),
 		pattern: Args.string({
@@ -50,6 +50,7 @@ export default class Models extends Command {
 		`# List one provider's models (any provider name works)\n  ${APP_NAME} models openai-codex`,
 		`# Find models by substring\n  ${APP_NAME} models find minimax`,
 		`# Force a fresh catalog fetch (replaces rm -rf ~/.omp/models.db)\n  ${APP_NAME} models refresh`,
+		`# Show each model role's configured selector, resolved model, and source\n  ${APP_NAME} models roles`,
 		`# Machine-readable output\n  ${APP_NAME} models --json`,
 	];
 
