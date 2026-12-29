@@ -28,7 +28,7 @@ import { splitMagicSections } from "./magic-sections";
 import { ToolError } from "../tools/tool-errors";
 import { isEnoent, logger, prompt, stableStringifyJson } from "@oh-my-pi/pi-utils";
 import { cfgOffline } from "../config/auxiliary-model-policy";
-import { getModelMatchPreferences, resolveModelRoleValue, resolveRoleSelection } from "../config/model-resolver";
+import { getModelMatchPreferences, resolveModelRoleValue, resolveRoleChain } from "../config/model-resolver";
 import { journalCompletion } from "../session/model-usage-journal";
 import { resolveWebsocketPreference } from "../session/settings-stream-fn";
 import type { ToolSession } from "../tools";
@@ -376,7 +376,7 @@ async function resolveApplier(session: ToolSession, signal?: AbortSignal): Promi
 				settings: session.settings,
 				matchPreferences: getModelMatchPreferences(session.settings),
 			})
-		: resolveRoleSelection(["smol"], session.settings, pool);
+		: resolveRoleChain("smol", session.settings, pool)[0];
 	const model = resolved?.model;
 	// Typing a described change needs no deliberation: reasoning runs only when the selector asks (`…:low`).
 	const reasoning = toReasoningEffort(concreteThinkingLevel(resolved?.thinkingLevel));
@@ -384,7 +384,7 @@ async function resolveApplier(session: ToolSession, signal?: AbortSignal): Promi
 		throw new ToolError(
 			selector
 				? `\`edit.magic.model\` (${selector}) matches no available model.`
-				: "`edit.mode: magic` needs a model to apply the change: configure the `smol` role or `edit.magic.model`.",
+				: "`edit.mode: magic` needs a model to apply the change: no available model matched the `smol` role or `edit.magic.model`.",
 		);
 	}
 	const name = `${model.provider}/${model.id}`;
