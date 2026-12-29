@@ -20,6 +20,7 @@ You do not need to configure roles to start. Once a provider is authenticated, o
 | Action | In a session | From the shell |
 |---|---|---|
 | Open the model hub (models, roles, cycle order, fallbacks) | `/model` or <Kbd>Alt</Kbd>+<Kbd>M</Kbd> | — |
+| Inspect resolved model roles | `/model` → **Roles** | `omp models roles [--json]` |
 | Switch model for this session only | `/switch <model>` or <Kbd>Alt</Kbd>+<Kbd>P</Kbd> | `omp --model <selector>` |
 | Cycle through your role models | <Kbd>Ctrl</Kbd>+<Kbd>P</Kbd> / <Kbd>Shift</Kbd>+<Kbd>Ctrl</Kbd>+<Kbd>P</Kbd> | — |
 | Change thinking effort | `/effort <level>` or <Kbd>Shift</Kbd>+<Kbd>Tab</Kbd> | `omp --thinking <level>` |
@@ -91,7 +92,7 @@ Optionally pick a thinking level for that role.
 </Step>
 </Steps>
 
-Clear an explicit assignment to return that role to automatic selection. By default, changes save globally to `~/.omp/agent/config.yml`. Set `modelRoleStorage: project` to let the hub ask whether each change should save globally or to the current project's `.omp/config.yml` (roles omitted from the project file inherit the global assignment).
+Clear an explicit assignment to return that role to automatic selection. From the shell, `omp models roles [--json]` shows each role's configured selector, resolved model, and source (`configured`, `auto-selected`, `session-dependent`, or `unresolved`); roles that depend on a live session (`default`, `plan`, `task`, `vision`) are reported as session-dependent when unset. By default, changes save globally to `~/.omp/agent/config.yml`. Set `modelRoleStorage: project` to let the hub ask whether each change should save globally or to the current project's `.omp/config.yml` (roles omitted from the project file inherit the global assignment).
 
 You can also edit `modelRoles` directly in YAML:
 

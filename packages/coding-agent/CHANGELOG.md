@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `omp models roles [--json]` lists each model role's configured selector, resolved model, and source (`configured`, `auto-selected`, `session-dependent`, or `unresolved`).
+
 ## [19.9.0] - 2026-12-29
 
 ### Breaking Changes
