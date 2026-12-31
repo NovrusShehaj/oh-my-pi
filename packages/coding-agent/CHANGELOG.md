@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Memory metadata now redacts credential-shaped property names as well as values, preserving non-sensitive entries.
+
 ## [19.9.0] - 2026-12-29
 
 ### Breaking Changes

@@ -167,7 +167,7 @@ const TEXT_FIELDS = [
 /**
  * `metadata` is serialized whole into `working_memory.metadata_json`, and callers put
  * free text in it (`mnemopi/backend.ts` copies `MemoryBackendSaveInput.context` to
- * `metadata.context`), so its strings need the same treatment as `content`.
+ * `metadata.context`), so its keys and values need the same treatment as `content`.
  */
 function redactNested(value: unknown): unknown {
 	if (typeof value === "string") return redactMemorySecrets(value);
@@ -183,17 +183,42 @@ function redactNested(value: unknown): unknown {
 	if (!value || typeof value !== "object") return value;
 	const source = value as Record<string, unknown>;
 	let out: Record<string, unknown> | undefined;
+	let renamed: [string, unknown][] | undefined;
 	for (const [key, item] of Object.entries(source)) {
+		const cleanKey = redactMemorySecrets(key);
 		const next = redactNested(item);
-		if (next === item) continue;
+		if (cleanKey === key && next === item) continue;
 		out ??= { ...source };
-		out[key] = next;
+		if (cleanKey === key) {
+			out[key] = next;
+		} else {
+			delete out[key];
+			(renamed ??= []).push([cleanKey, next]);
+		}
 	}
-	return out ?? value;
+	if (!out || !renamed) return out ?? value;
+
+	// Secret-shaped keys can collapse to the same placeholder. Preserve ordinary
+	// keys and all values; allocate stable suffixes without rescanning earlier
+	// collisions. Insert only after deleting the sensitive original names.
+	const suffixByKey = new Map<string, number>();
+	for (const [key, item] of renamed) {
+		let candidate = key;
+		let suffix = suffixByKey.get(key) ?? 2;
+		while (Object.hasOwn(out, candidate)) candidate = `${key} (${suffix++})`;
+		suffixByKey.set(key, suffix);
+		Object.defineProperty(out, candidate, {
+			value: item,
+			enumerable: true,
+			configurable: true,
+			writable: true,
+		});
+	}
+	return out;
 }
 
 /**
- * Copy `value` with every text-bearing field and all nested metadata strings redacted.
+ * Copy `value` with every text-bearing field and all nested metadata keys and strings redacted.
  * Returns `value` itself when nothing changed, so a clean write allocates nothing.
  */
 export function redactMemoryTextFields<T extends object>(value: T): T {
