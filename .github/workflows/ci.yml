@@ -356,6 +356,20 @@ jobs:
               key: ${{ steps.natives-key.outputs.key }}
               restore-keys: |
                  ${{ steps.natives-key.outputs.prefix }}
+         # The personal fork has no native-main cache. An unmatched addon
+         # can load successfully but still implement a different API. Block
+         # validation on the fork rather than reporting unrelated test failures
+         # (or asserting a passing result against the wrong implementation).
+         - name: Require source-matched addon for personal fork PR
+           if: github.event_name == 'pull_request' && github.repository == 'NovrusShehaj/oh-my-pi'
+           shell: bash
+           env:
+              EXPECTED: ${{ steps.natives-key.outputs.key }}
+              EXACT: ${{ steps.natives-cache.outputs.cache-hit }}
+              MATCHED: ${{ steps.natives-cache.outputs.cache-matched-key }}
+           run: |
+              bash scripts/ci-require-source-matched-addon.test.sh
+              bash scripts/ci-require-source-matched-addon.sh
          - name: Fetch release native addons (npm)
            if: github.event_name == 'pull_request' && steps.natives-cache.outputs.cache-matched-key == ''
            shell: bash
