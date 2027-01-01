@@ -83,13 +83,19 @@ describe("memory secret redaction", () => {
 		try {
 			const id = await state.rememberScoped(
 				`global token is ${NPM_TOKEN}`,
-				{ source: `agent-${NPM_TOKEN}`, metadata: { context: `auth uses ${NPM_TOKEN}` } },
+				{
+					source: `agent-${NPM_TOKEN}`,
+					metadata: { context: `auth uses ${NPM_TOKEN}`, [`lookup:${NPM_TOKEN}`]: { note: "synthetic" } },
+				},
 				state.getGlobalRetainTarget(),
 			);
 			expect(await state.globalMemory!.get(id!)).toMatchObject({
 				content: "global token is [REDACTED]",
 				source: "agent-[REDACTED]",
-				metadata_json: JSON.stringify({ context: "auth uses [REDACTED]" }),
+				metadata_json: JSON.stringify({
+					context: "auth uses [REDACTED]",
+					"lookup:[REDACTED]": { note: "synthetic" },
+				}),
 			});
 		} finally {
 			await state.dispose();
