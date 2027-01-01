@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `omp models roles [--json]` lists each model role's configured selector, resolved model, and source (`configured`, `auto-selected`, `session-dependent`, or `unresolved`).
+- Reading GitHub pages and gists from URLs now falls back to the `gh` CLI login when `GITHUB_TOKEN` and `GH_TOKEN` are unset ([#24882](https://github.com/can1357/oh-my-pi/issues/24882)).
+
 ### Changed
 
 - `/btw` and mid-turn asides now show the model's thinking in the usual thinking color, following your thinking display settings. It is not kept in the saved `/btw` history.
@@ -15,6 +20,7 @@
 - A dropped omp pass connection (`websocket closed (1006)`) no longer stops the turn with "Request failed": omp reconnects and carries on, also when the reply had already started, and mentions it only if the connection keeps dropping.
 - In Tern, a failed request that omp is retrying no longer shows a "Request failed" card while the retry is pending.
 - Print mode no longer starts a background summary after its final answer only to discard it on exit ([#25249](https://github.com/can1357/oh-my-pi/pull/25249) by [@ryanskidmore](https://github.com/ryanskidmore)).
+- Magic edits and automatic syntax repair now use the `smol` role's fallback order — configured `smol`, configured `default`, then the built-in `smol` list — so they work without an explicit `smol` assignment.
 
 ## [19.9.1] - 2026-12-30
 

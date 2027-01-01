@@ -38,16 +38,36 @@ const REPAIR_MODEL = {
 /** A session whose `smol` role resolves to {@link REPAIR_MODEL}, with auto-repair on. */
 function repairSession(settings: Settings, extra: Partial<ToolSession>): ToolSession {
 	settings.setModelRole("smol", "llama.cpp/repair-model");
+	return repairSessionWithModel(settings, REPAIR_MODEL, extra);
+}
+
+function repairSessionWithModel(settings: Settings, model: Model<Api>, extra: Partial<ToolSession> = {}): ToolSession {
 	return {
 		settings,
 		modelRegistry: {
-			getAvailable: () => [REPAIR_MODEL],
+			getAvailable: () => [model],
 			getApiKey: async () => "test-key",
 			resolver: () => async () => "test-key",
 		} as unknown as ModelRegistry,
 		getSessionId: () => "sess",
 		...extra,
 	} as unknown as ToolSession;
+}
+
+/** Repairs a broken file on disk through `session` and returns the repair outcome. */
+async function repairFile(session: ToolSession) {
+	using tempDir = TempDir.createSync("omp-edit-repair-");
+	const filePath = path.join(tempDir.path(), "sample.ts");
+	await Bun.write(filePath, BROKEN);
+	vi.spyOn(ai, "completeSimple").mockResolvedValue(createAssistantMessage(FIXED));
+	return await attemptEditAutoRepair({
+		session,
+		snapshot: { path: filePath, prev: PREV, next: BROKEN },
+		writethrough: async (dst, content) => {
+			await Bun.write(dst, content);
+			return { finalContent: content };
+		},
+	});
 }
 
 /** A retryable provider failure that still billed the session. */
@@ -152,6 +172,46 @@ describe("edit auto-repair", () => {
 			diff: expect.any(String),
 		});
 		expect(await Bun.file(filePath).text()).toBe(FIXED);
+	});
+
+	it("uses the configured default role when smol is unset", async () => {
+		const settings = Settings.isolated({
+			"edit.autoRepair.enabled": true,
+			modelRoles: { default: "llama.cpp/repair-model" },
+		});
+		const outcome = await repairFile(repairSessionWithModel(settings, REPAIR_MODEL));
+		expect(outcome).toEqual({
+			status: "repaired",
+			model: "llama.cpp/repair-model",
+			attempts: 1,
+			diff: expect.any(String),
+		});
+	});
+
+	it("uses the built-in smol model list when smol and default are unset", async () => {
+		const settings = Settings.isolated({ "edit.autoRepair.enabled": true });
+		const haiku = { ...REPAIR_MODEL, id: "claude-haiku-5-5", provider: "anthropic" } as Model<Api>;
+		const outcome = await repairFile(repairSessionWithModel(settings, haiku));
+		expect(outcome).toEqual({
+			status: "repaired",
+			model: "anthropic/claude-haiku-5-5",
+			attempts: 1,
+			diff: expect.any(String),
+		});
+	});
+
+	it("does not select a default role from a different provider when offline", async () => {
+		const settings = Settings.isolated({
+			"edit.autoRepair.enabled": true,
+			"models.offline": true,
+			modelRoles: { default: "llama.cpp/repair-model" },
+		});
+		const active = { ...REPAIR_MODEL, provider: "anthropic" } as Model<Api>;
+		const outcome = await repairFile(
+			repairSessionWithModel(settings, REPAIR_MODEL, { getActiveModel: () => active }),
+		);
+		expect(outcome).toBeUndefined();
+		expect(ai.completeSimple).not.toHaveBeenCalled();
 	});
 
 	it("skips writing the repair when the file changes concurrently on disk", async () => {
