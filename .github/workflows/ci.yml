@@ -356,10 +356,9 @@ jobs:
               key: ${{ steps.natives-key.outputs.key }}
               restore-keys: |
                  ${{ steps.natives-key.outputs.prefix }}
-         # The personal fork has no native-main cache. An unmatched addon
-         # can load successfully but still implement a different API. Block
-         # validation on the fork rather than reporting unrelated test failures
-         # (or asserting a passing result against the wrong implementation).
+         # An unmatched addon can load successfully but implement a different
+         # API. On the personal fork, require an exact valid cache key rather
+         # than reporting test failures or passes against the wrong library.
          - name: Require source-matched addon for personal fork PR
            if: github.event_name == 'pull_request' && github.repository == 'NovrusShehaj/oh-my-pi'
            shell: bash
