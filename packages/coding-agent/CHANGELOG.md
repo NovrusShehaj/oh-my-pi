@@ -4,6 +4,7 @@
 
 ### Added
 
+- `omp models roles [--json]` lists each model role's configured selector, resolved model, and source (`configured`, `auto-selected`, `session-dependent`, or `unresolved`).
 - Reading GitHub pages and gists from URLs now falls back to the `gh` CLI login when `GITHUB_TOKEN` and `GH_TOKEN` are unset ([#24882](https://github.com/can1357/oh-my-pi/issues/24882)).
 
 ### Changed
@@ -119,9 +120,6 @@
 - Killing an `&` job or a subagent now tells the agent once how it ended, with its last output, instead of also listing it as running or completed and sending a completion notice later ([#24422](https://github.com/can1357/oh-my-pi/pull/24422) by [@will-bogusz](https://github.com/will-bogusz))
 - SnapCompact keeps background job results and matching output lines from jobs and services in archived history ([#23394](https://github.com/can1357/oh-my-pi/pull/23394) by [@will-bogusz](https://github.com/will-bogusz))
 - `grep` and `ast_grep` now head matches from web pages with the page's URL instead of a cache file name, and no longer lose matches when two jq filters (`?q=`) read one JSON URL ([#24404](https://github.com/can1357/oh-my-pi/pull/24404) by [@will-bogusz](https://github.com/will-bogusz))
-### Added
-
-- `omp models roles [--json]` lists each model role's configured selector, resolved model, and source (`configured`, `auto-selected`, `session-dependent`, or `unresolved`).
 
 ## [19.9.0] - 2026-12-29
 
