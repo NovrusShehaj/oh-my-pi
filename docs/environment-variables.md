@@ -149,8 +149,8 @@ Plain provider credential names come from `env` entries in `packages/catalog/src
 | ------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COPILOT_GITHUB_TOKEN`   | GitHub Copilot provider auth            | Generic GitHub tokens are not used here                                                                                                                                                        |
 | `COPILOT_INTEGRATION_ID` | GitHub Copilot client identity override | Default `copilot-chat` (chat surface). Denied requests retry once as the Copilot CLI; set to pin the client id and skip the retry ([#11372](https://github.com/can1357/oh-my-pi/issues/11372)) |
-| `GH_TOKEN`               | GitHub API auth in web scraper          | Web scraper fallback after `GITHUB_TOKEN`                                                                                                                                                      |
-| `GITHUB_TOKEN`           | GitHub API auth in web scraper          | Web scraper checks this before `GH_TOKEN`                                                                                                                                                      |
+| `GH_TOKEN`               | GitHub API auth in web scraper          | Web scraper fallback after `GITHUB_TOKEN`; falls back to `gh auth token` when neither is set                                                                                                   |
+| `GITHUB_TOKEN`           | GitHub API auth in web scraper          | Web scraper checks this before `GH_TOKEN`; falls back to `gh auth token` when neither is set                                                                                                   |
 
 ### Auth broker / auth gateway (remote credential vault)
 
